@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Mô phỏng Ethylene - Plasma Blend Edition</title>
+    <style>
+        :root {
+            --bg: #010208;
+            --c-sp2: #9d50bb;  /* Tím mượt */
+            --c-p: #00b4db;    /* Xanh hồ thủy */
+            --h-1s: #f2994a;   /* Cam mật ong */
+            --pi-bond: #00f260; /* Xanh lá cực quang */
+            --overlap-glow: #ff00cc; /* Màu hòa quyện Tím + Cam */
+        }
+
+        body {
+            margin: 0; background: var(--bg); color: #fff;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            display: flex; flex-direction: column; align-items: center;
+            min-height: 100vh; justify-content: center; overflow: hidden;
+        }
+
+        .simulation-container {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(20px);
+            width: 1000px; padding: 40px;
+            border-radius: 50px; border: 1px solid rgba(255,255,255,0.1);
+            box-shadow: 0 0 80px rgba(0,0,0,0.8);
+        }
+
+        .ui-controls {
+            margin-top: 35px; display: flex; flex-direction: column; align-items: center; gap: 20px;
+        }
+
+        .slider-wrapper { width: 75%; display: flex; align-items: center; gap: 20px; }
+
+        input[type=range] {
+            flex: 1; height: 4px; border-radius: 10px; background: #1e293b;
+            appearance: none; cursor: pointer;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            appearance: none; width: 22px; height: 22px; background: #fff;
+            border-radius: 50%; box-shadow: 0 0 15px var(--c-sp2);
+        }
+
+        .legend-box {
+            display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
+            padding: 20px 40px; background: rgba(255,255,255,0.03); border-radius: 25px;
+        }
+
+        .legend-item { display: flex; align-items: center; gap: 12px; font-size: 0.9rem; color: #94a3b8; }
+        .orb-icon { width: 12px; height: 12px; border-radius: 50%; }
+
+        .ao-effect { filter: url(#nebula-blur); }
+        .label-style { font-family: serif; font-weight: bold; fill: #fff; opacity: 0.9; }
+    </style>
+</head>
+<body>
+
+<div style="text-align: center; margin-bottom: 20px;">
+    <h1 style="margin: 0; font-weight: 800; letter-spacing: -1px; font-size: 2rem; color: #fff;">MOLECULAR PLASMA SIMULATION</h1>
+    <p style="color: #64748b; font-size: 0.9rem; letter-spacing: 2px;">Cấu trúc Ethylene: Xen phủ AO $sp^2$ - $1s$</p>
+</div>
+
+<div class="simulation-container">
+    <div id="render-port"></div>
+
+    <div class="ui-controls">
+        <div id="info-msg" style="color: #cbd5e1; font-weight: 300; height: 25px;">Kéo để hòa quyện các đám mây điện tích</div>
+        
+        <div class="slider-wrapper">
+            <input type="range" id="bond-slider" min="0" max="100" value="0">
+        </div>
+
+        <div class="legend-box">
+            <div class="legend-item"><div class="orb-icon" style="background: var(--c-sp2); box-shadow: 0 0 10px var(--c-sp2);"></div> <b>Carbon:</b> AO lai hóa $sp^2$ (Tròn mọng)</div>
+            <div class="legend-item"><div class="orb-icon" style="background: var(--c-p); box-shadow: 0 0 10px var(--c-p);"></div> <b>Carbon:</b> AO $p$ (Xen phủ bên)</div>
+            <div class="legend-item"><div class="orb-icon" style="background: var(--h-1s); box-shadow: 0 0 10px var(--h-1s);"></div> <b>Hydrogen:</b> AO $1s$ (Hình cầu)</div>
+            <div class="legend-item"><div class="orb-icon" style="background: var(--pi-bond); box-shadow: 0 0 10px var(--pi-bond);"></div> <b>Liên kết $\pi$:</b> Mật độ electron dùng chung</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const slider = document.getElementById('bond-slider');
+    const port = document.getElementById('render-port');
+    const msg = document.getElementById('info-msg');
+
+    function drawSp2(angle, x, y, label) {
+        return `
+            <g transform="translate(${x},${y}) rotate(${angle})">
+                <path d="M 0,0 C 25,-35 75,-30 80,-10 C 88,0 88,10 80,20 C 75,40 25,35 0,0 Z" 
+                      class="ao-effect" fill="url(#grad-purple)" opacity="0.85" />
+                <text x="50" y="4" fill="#fff" font-size="8" font-weight="900" opacity="0.4" transform="rotate(${-angle}, 50, 4)">${label}</text>
+            </g>`;
+    }
+
+    function render() {
+        const p = slider.value / 100;
+        
+        const distCC = 380 - (p * 240);
+        const lx = 500 - distCC/2;
+        const rx = 500 + distCC/2;
+
+        const hStart = 175;
+        const hEnd = 100;
+        const hD = hStart - (p * (hStart - hEnd));
+        const rad = 35 * Math.PI / 180;
+        const hy = Math.sin(rad) * hD;
+        const hx = Math.cos(rad) * hD;
+
+        const overlapDensity = p > 0.7 ? (p - 0.7) * 3 : 0;
+        const piAlpha = p > 0.85 ? (p - 0.85) * 6 : 0;
+
+        port.innerHTML = `
+        <svg width="100%" height="450" viewBox="0 0 1000 450">
+            <defs>
+                <radialGradient id="grad-purple" cx="60%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#e0c3fc" />
+                    <stop offset="40%" stop-color="#9d50bb" />
+                    <stop offset="100%" stop-color="#4c1d95" stop-opacity="0" />
+                </radialGradient>
+                <radialGradient id="grad-orange" cx="40%" cy="40%" r="60%">
+                    <stop offset="0%" stop-color="#fbd786" />
+                    <stop offset="40%" stop-color="#f2994a" />
+                    <stop offset="100%" stop-color="#7c2d12" stop-opacity="0" />
+                </radialGradient>
+                <radialGradient id="grad-cyan">
+                    <stop offset="0%" stop-color="#e0f2fe" />
+                    <stop offset="45%" stop-color="#00b4db" />
+                    <stop offset="100%" stop-color="#075985" stop-opacity="0" />
+                </radialGradient>
+                <radialGradient id="grad-overlap">
+                    <stop offset="0%" stop-color="#fff" />
+                    <stop offset="50%" stop-color="#ff00cc" />
+                    <stop offset="100%" stop-color="#ff00cc" stop-opacity="0" />
+                </radialGradient>
+                <filter id="nebula-blur" x="-50%" y="-50%" width="200%" height="200%">
+                    <feGaussianBlur stdDeviation="6" result="blur" />
+                    <feComposite in="SourceGraphic" in2="blur" operator="over" />
+                </filter>
+            </defs>
+
+            <!-- PI BOND CLOUDS -->
+            <g opacity="${piAlpha}" class="ao-effect">
+                <path d="M ${lx},100 Q 500,10 ${rx},100" stroke="var(--pi-bond)" stroke-width="50" fill="none" opacity="0.3" />
+                <path d="M ${lx},340 Q 500,430 ${rx},340" stroke="var(--pi-bond)" stroke-width="50" fill="none" opacity="0.3" />
+                <text x="440" y="55" fill="var(--pi-bond)" font-size="10" font-weight="900" letter-spacing="3">π-BOND DENSITY</text>
+            </g>
+
+            <!-- CARBON LEFT -->
+            <g transform="translate(${lx}, 225)">
+                <ellipse cx="0" cy="0" rx="25" ry="140" fill="url(#grad-cyan)" opacity="0.55" class="ao-effect" />
+                <text x="-40" y="-120" fill="var(--c-p)" font-size="9" font-weight="bold">AO p</text>
+                ${drawSp2(0, 0, 0, "sp²")}
+                ${drawSp2(215, 0, 0, "sp²")}
+                ${drawSp2(145, 0, 0, "sp²")}
+                <circle r="20" fill="#010208" stroke="rgba(255,255,255,0.2)" />
+                <text x="-7" y="7" font-size="16" fill="#fff" font-weight="bold">C</text>
+            </g>
+
+            <!-- CARBON RIGHT -->
+            <g transform="translate(${rx}, 225)">
+                <ellipse cx="0" cy="0" rx="25" ry="140" fill="url(#grad-cyan)" opacity="0.55" class="ao-effect" />
+                ${drawSp2(180, 0, 0, "sp²")}
+                ${drawSp2(-35, 0, 0, "sp²")}
+                ${drawSp2(35, 0, 0, "sp²")}
+                <circle r="20" fill="#010208" stroke="rgba(255,255,255,0.2)" />
+                <text x="-7" y="7" font-size="16" fill="#fff" font-weight="bold">C</text>
+            </g>
+
+            <!-- HYDROGENS & BLENDED OVERLAP -->
+            <!-- H-Top-Left -->
+            <g transform="translate(${lx - hx}, ${225 - hy})">
+                <circle r="34" fill="url(#grad-orange)" class="ao-effect" />
+                <text x="-35" y="-30" fill="var(--h-1s)" font-size="9" font-weight="bold">AO 1s</text>
+                <!-- Vùng xen phủ Magenta rực rỡ thay vì màu trắng -->
+                <circle r="22" cx="28" cy="22" fill="url(#grad-overlap)" opacity="${overlapDensity}" class="ao-effect" />
+                <text x="-6" y="7" font-size="14" fill="#fff" font-weight="bold">H</text>
+            </g>
+            <g transform="translate(${lx - hx}, ${225 + hy})">
+                <circle r="34" fill="url(#grad-orange)" class="ao-effect" />
+                <circle r="22" cx="28" cy="-22" fill="url(#grad-overlap)" opacity="${overlapDensity}" class="ao-effect" />
+                <text x="-6" y="7" font-size="14" fill="#fff" font-weight="bold">H</text>
+            </g>
+            <g transform="translate(${rx + hx}, ${225 - hy})">
+                <circle r="34" fill="url(#grad-orange)" class="ao-effect" />
+                <circle r="22" cx="-28" cy="22" fill="url(#grad-overlap)" opacity="${overlapDensity}" class="ao-effect" />
+                <text x="-6" y="7" font-size="14" fill="#fff" font-weight="bold">H</text>
+            </g>
+            <g transform="translate(${rx + hx}, ${225 + hy})">
+                <circle r="34" fill="url(#grad-orange)" class="ao-effect" />
+                <circle r="22" cx="-28" cy="-22" fill="url(#grad-overlap)" opacity="${overlapDensity}" class="ao-effect" />
+                <text x="-6" y="7" font-size="14" fill="#fff" font-weight="bold">H</text>
+            </g>
+
+            <!-- SIGMA SYMBOLS -->
+            ${p > 0.8 ? `
+                <text x="490" y="233" class="label-style" font-size="24">σ</text>
+                <text x="${lx - 100}" y="150" class="label-style" font-size="18">σ</text>
+                <text x="${lx - 100}" y="320" class="label-style" font-size="18">σ</text>
+                <text x="${rx + 80}" y="150" class="label-style" font-size="18">σ</text>
+                <text x="${rx + 80}" y="320" class="label-style" font-size="18">σ</text>
+            ` : ''}
+        </svg>`;
+
+        if (p < 0.2) msg.innerText = "Trạng thái tự do: Các orbital nguyên tử chưa tương tác";
+        else if (p < 0.85) msg.innerText = "Xen phủ trục (Head-on) đang tạo ra mật độ electron mới...";
+        else msg.innerHTML = "<b style='color:#00f260'>KẾT QUẢ:</b> Hình thành phân tử Ethylene bền vững";
+    }
+
+    slider.addEventListener('input', render);
+    render();
+</script>
+
+</body>
+</html>
